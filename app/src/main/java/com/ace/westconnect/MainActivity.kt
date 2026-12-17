@@ -12,16 +12,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 
-/**
- * WestConnect in a WebView.
- *
- * It is the same app as the website, so every update pushed to GitHub
- * shows up here without reinstalling the APK.
- */
 class MainActivity : Activity() {
 
-    private lateinit var web: WebView
+    private var web: WebView? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val fileRequest = 4100
 
@@ -31,28 +28,38 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        web = WebView(this)
-        web.setBackgroundColor(Color.parseColor("#080a10"))
+        val view: WebView? = try {
+            WebView(this).also { web = it }
+        } catch (e: Throwable) {
+            null
+        }
+
+        if (view == null) {
+            showNoWebView()
+            return
+        }
+
+        view.setBackgroundColor(Color.parseColor("#080a10"))
         setContentView(
-            web,
+            view,
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
 
-        val s: WebSettings = web.settings
+        val s: WebSettings = view.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.allowFileAccess = true
         s.mediaPlaybackRequiresUserGesture = false
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " WestConnectApp/1.0"
+        s.userAgentString = s.userAgentString + " WestConnectApp/1.1"
 
-        web.webViewClient = object : WebViewClient() {
+        view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
-                view: WebView?,
+                v: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url ?: return false
@@ -66,25 +73,19 @@ class MainActivity : Activity() {
             }
         }
 
-        web.webChromeClient = object : WebChromeClient() {
+        view.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
-                view: WebView?,
+                v: WebView?,
                 callback: ValueCallback<Array<Uri>>?,
                 params: FileChooserParams?
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-
                 val intent = Intent(Intent.ACTION_GET_CONTENT)
                 intent.addCategory(Intent.CATEGORY_OPENABLE)
                 intent.type = "*/*"
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-
                 return try {
-                    startActivityForResult(
-                        Intent.createChooser(intent, "Pick a file"),
-                        fileRequest
-                    )
+                    startActivityForResult(Intent.createChooser(intent, "Pick a file"), fileRequest)
                     true
                 } catch (e: Exception) {
                     fileCallback = null
@@ -93,11 +94,39 @@ class MainActivity : Activity() {
             }
         }
 
-        if (savedInstanceState == null) {
-            web.loadUrl(site)
-        } else {
-            web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) view.loadUrl(site) else view.restoreState(savedInstanceState)
+    }
+
+    private fun showNoWebView() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setBackgroundColor(Color.parseColor("#080a10"))
+        col.setPadding(48, 160, 48, 48)
+
+        val title = TextView(this)
+        title.text = "WestConnect"
+        title.setTextColor(Color.parseColor("#eef1f7"))
+        title.textSize = 26f
+        col.addView(title)
+
+        val msg = TextView(this)
+        msg.text = "This phone has no system WebView, which the app needs. Open WestConnect in your browser instead."
+        msg.setTextColor(Color.parseColor("#8b93a7"))
+        msg.textSize = 15f
+        col.addView(msg)
+
+        val btn = Button(this)
+        btn.text = "Open in the browser"
+        btn.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site)))
+            } catch (e: Exception) {
+            }
+            finish()
         }
+        col.addView(btn)
+
+        setContentView(col)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -121,20 +150,17 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (web.canGoBack()) {
-            web.goBack()
-        } else {
-            super.onBackPressed()
-        }
+        val w = web
+        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web.saveState(outState)
+        web?.saveState(outState)
     }
 
     override fun onDestroy() {
-        web.destroy()
+        web?.destroy()
         super.onDestroy()
     }
 }
